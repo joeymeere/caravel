@@ -15,7 +15,7 @@ typedef struct {
 } TxResult;
 
 _CVLT_API void _cvlt_free_outcome(void *o) {
-    litesvm_tx_outcome_free(o);
+    litesvm_tx_outcome_free((LiteSvmTxOutcome *)o);
 }
 
 _CVLT_API TxResult _cvlt_send(
@@ -78,8 +78,8 @@ _CVLT_API TxResult _cvlt_send(
 }
 
 #define _CVLT_SIGNERS(...) \
-    (const Keypair *const[]){__VA_ARGS__}, \
-        sizeof((const Keypair *const[]){__VA_ARGS__}) / sizeof(Keypair *)
+    _CVLT_ARRAY(const Keypair *, __VA_ARGS__), \
+        _CVLT_COUNT(const Keypair *, __VA_ARGS__)
 
 /** Send one instruction - followed by signers, where the first pays fees */
 #define SEND(svm, ix, ...) \

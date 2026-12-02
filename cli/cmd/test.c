@@ -238,8 +238,8 @@ static const Backend *file_backend(const char *path) {
 }
 
 static int is_c_file(const char *name) {
-    size_t n = strlen(name);
-    return n > 2 && strcmp(name + n - 2, ".c") == 0 && name[0] != '.';
+    CvlLang lang = cvl_source_lang(name);
+    return lang == CVL_LANG_C || lang == CVL_LANG_CXX;
 }
 
 static int cmp_str(const void *a, const void *b) {
@@ -265,7 +265,7 @@ static int run_c(const CvlConfig *cfg, const char *filter) {
     char tests[MAX_TESTS][CVL_MAX_NAME];
     int ntests = list_c_tests(tests);
     if (ntests == 0) {
-        fprintf(stderr, "err: no tests/*.c found\n");
+        fprintf(stderr, "err: no tests/*.c or tests/*.cpp found\n");
         return 1;
     }
 
@@ -296,6 +296,8 @@ static int run_c(const CvlConfig *cfg, const char *filter) {
 
     const char *cc = getenv("CC");
     if (!cc || !*cc) cc = "cc";
+    const char *cxx = getenv("CXX");
+    if (!cxx || !*cxx) cxx = "c++";
     int darwin = strncmp(platform, "darwin", 6) == 0;
 
     char out_dir[CVL_MAX_PATH];
@@ -304,7 +306,7 @@ static int run_c(const CvlConfig *cfg, const char *filter) {
 
     char bins[MAX_TESTS][CVL_MAX_PATH];
     for (int i = 0; i < ntests; i++) {
-        size_t stem = strlen(tests[i]) - 2;
+        size_t stem = (size_t)(strrchr(tests[i], '.') - tests[i]);
         if (cvl_fmt(
                 bins[i], CVL_MAX_PATH, "%s/%.*s", out_dir, (int)stem, tests[i]
             ))
@@ -327,11 +329,11 @@ static int run_c(const CvlConfig *cfg, const char *filter) {
             located[bi] = 1;
         }
 
+        int cpp = cvl_source_lang(tests[i]) == CVL_LANG_CXX;
         CvlCmd cmd;
-        cvl_cmd_init(&cmd, cc);
-        cvl_cmd_args(
-            &cmd, "-std=c11 -O1 -g -Wall -Wextra -Wno-unused-function"
-        );
+        cvl_cmd_init(&cmd, cpp ? cxx : cc);
+        cvl_cmd_args(&cmd, cpp ? CVL_CXX_STD : "-std=c11");
+        cvl_cmd_args(&cmd, "-O1 -g -Wall -Wextra -Wno-unused-function");
         cvl_cmd_argf(&cmd, "-I%s", caravel_inc);
         cvl_cmd_argf(&cmd, "-I%s", inc[bi]);
         cvl_cmd_arg(&cmd, "-iquote");

@@ -468,7 +468,9 @@ extern uint64_t sol_get_epoch_stake(const Pubkey *vote_address);
 /**
  * Abort the program immediately
  */
+#if !(defined(__cplusplus) && defined(CARAVEL_TEST))
 extern void abort(void);
+#endif
 
 /**
  * Panic with a message, source location

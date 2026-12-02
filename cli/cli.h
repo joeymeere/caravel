@@ -89,6 +89,24 @@ static inline int cvl_file_exists(const char *path) {
     return stat(path, &st) == 0;
 }
 
+typedef enum { CVL_LANG_NONE, CVL_LANG_C, CVL_LANG_CXX, CVL_LANG_ASM } CvlLang;
+
+static inline CvlLang cvl_source_lang(const char *name) {
+    const char *dot = strrchr(name, '.');
+    if (name[0] == '.' || !dot) return CVL_LANG_NONE;
+    if (strcmp(dot, ".c") == 0) return CVL_LANG_C;
+    if (strcmp(dot, ".s") == 0) return CVL_LANG_ASM;
+    if (strcmp(dot, ".cpp") == 0 || strcmp(dot, ".cc") == 0 ||
+        strcmp(dot, ".cxx") == 0)
+        return CVL_LANG_CXX;
+    return CVL_LANG_NONE;
+}
+
+#define CVL_CXX_STD "-std=c++20"
+
+#define CVL_CXX_SBF_FLAGS \
+    CVL_CXX_STD " -fno-exceptions -fno-rtti -fno-threadsafe-statics"
+
 int cvl_fmt(char *buf, size_t size, const char *fmt, ...)
     __attribute__((format(printf, 3, 4)));
 

@@ -181,6 +181,53 @@ static int parse_struct_field(const char *line, IdlField *out) {
     return 1;
 }
 
+static void cxx_struct_name(const char *line, char out[CVL_MAX_NAME]) {
+    const char *end = strchr(line, '{');
+    if (!end) end = line + strlen(line);
+    while (end > line && !is_ident_char(end[-1])) end--;
+    const char *start = end;
+    while (start > line && is_ident_char(start[-1])) start--;
+    size_t n = (size_t)(end - start);
+    if (n >= CVL_MAX_NAME) n = CVL_MAX_NAME - 1;
+    memcpy(out, start, n);
+    out[n] = '\0';
+}
+
+/* add the `X(name, flags)` entries in `line` to the pending accounts */
+static void parse_account_entries(const char *line) {
+    for (const char *x = strstr(line, "X("); x; x = strstr(x + 2, "X(")) {
+        if (x > line && is_ident_char(x[-1])) continue;
+        if (g_num_temp_accounts >= MAX_ACCOUNTS) return;
+        const char *p = x + 2;
+        /* name */
+        char name[CVL_MAX_NAME] = {0};
+        int i                   = 0;
+        while (*p && *p != ',' && *p != ')' && i < CVL_MAX_NAME - 1) {
+            if (*p != ' ' && *p != '\t') name[i++] = *p;
+            p++;
+        }
+        name[i] = '\0';
+
+        /* flags */
+        char flags[256] = {0};
+        if (*p == ',') {
+            p++;
+            i = 0;
+            while (*p && *p != ')' && i < 255) flags[i++] = *p++;
+            flags[i] = '\0';
+        }
+
+        IdlAccount *acc = &g_temp_accounts[g_num_temp_accounts++];
+        memset(acc, 0, sizeof(*acc));
+        cvl_copy(acc->name, sizeof(acc->name), name);
+        acc->is_writable = (strstr(flags, "WRITABLE") != NULL);
+        acc->is_signer   = (strstr(flags, "SIGNER") != NULL);
+        acc->is_program  = (strstr(flags, "PROGRAM") != NULL);
+        const char *addr = known_program_address(name);
+        if (addr) cvl_copy(acc->address, sizeof(acc->address), addr);
+    }
+}
+
 static void parse_line(const char *raw) {
     char line[2048];
     cvl_copy(line, sizeof(line), raw);
@@ -192,36 +239,7 @@ static void parse_line(const char *raw) {
     bool continuation = (len > 0 && line[len - 1] == '\\');
 
     if (g_in_accounts_macro) {
-        char *x = strstr(line, "X(");
-        if (x && g_num_temp_accounts < MAX_ACCOUNTS) {
-            char *p = x + 2;
-            /* name */
-            char name[CVL_MAX_NAME] = {0};
-            int i                   = 0;
-            while (*p && *p != ',' && *p != ')' && i < CVL_MAX_NAME - 1) {
-                if (*p != ' ' && *p != '\t') name[i++] = *p;
-                p++;
-            }
-            name[i] = '\0';
-
-            /* flags */
-            char flags[256] = {0};
-            if (*p == ',') {
-                p++;
-                i = 0;
-                while (*p && *p != ')' && i < 255) flags[i++] = *p++;
-                flags[i] = '\0';
-            }
-
-            IdlAccount *acc = &g_temp_accounts[g_num_temp_accounts++];
-            memset(acc, 0, sizeof(*acc));
-            cvl_copy(acc->name, sizeof(acc->name), name);
-            acc->is_writable = (strstr(flags, "WRITABLE") != NULL);
-            acc->is_signer   = (strstr(flags, "SIGNER") != NULL);
-            acc->is_program  = (strstr(flags, "PROGRAM") != NULL);
-            const char *addr = known_program_address(name);
-            if (addr) cvl_copy(acc->address, sizeof(acc->address), addr);
-        }
+        parse_account_entries(line);
         if (!continuation) g_in_accounts_macro = false;
         return;
     }
@@ -260,7 +278,9 @@ static void parse_line(const char *raw) {
                    i < CVL_MAX_NAME - 1)
                 tname[i++] = *p++;
             tname[i] = '\0';
-            cvl_copy(g_cur_args_type->type_name, CVL_MAX_NAME, tname);
+            /* a C++ `struct name { ... };` was named when it opened */
+            if (tname[0])
+                cvl_copy(g_cur_args_type->type_name, CVL_MAX_NAME, tname);
             g_cur_args_type = NULL;
             return;
         }
@@ -272,12 +292,12 @@ static void parse_line(const char *raw) {
         return;
     }
 
-    if (strstr(line, "typedef") && strstr(line, "struct") &&
-        strstr(line, "packed")) {
+    if (strstr(line, "struct") && strstr(line, "packed")) {
         if (g_num_args_types < MAX_INSTRUCTIONS) {
             ArgsType *at = &g_args_types[g_num_args_types++];
             memset(at, 0, sizeof(*at));
             g_cur_args_type = at;
+            if (!strstr(line, "typedef")) cxx_struct_name(line, at->type_name);
             if (!strchr(line, '{')) g_waiting_for_args_struct = true;
         }
         return;
@@ -484,10 +504,11 @@ static void parse_line(const char *raw) {
         return;
     }
 
-    if (strstr(line, "#define") && strstr(line, "_ACCOUNTS(X)")) {
-        g_in_accounts_macro = true;
+    char *table = strstr(line, "_ACCOUNTS(X)");
+    if (strstr(line, "#define") && table) {
         g_num_temp_accounts = 0;
-        if (!continuation) g_in_accounts_macro = false;
+        parse_account_entries(table + strlen("_ACCOUNTS(X)"));
+        g_in_accounts_macro = continuation;
         return;
     }
 
@@ -552,15 +573,18 @@ static int compare_ix(const void *a, const void *b) {
 }
 
 static int scan_directory(const char *dir) {
-    g_num_files = 0;
-    collect_files(dir, ".h");
-    qsort(g_files, g_num_files, CVL_MAX_PATH, compare_paths);
-    for (int i = 0; i < g_num_files; i++) scan_file(g_files[i]);
-
-    g_num_files = 0;
-    collect_files(dir, ".c");
-    qsort(g_files, g_num_files, CVL_MAX_PATH, compare_paths);
-    for (int i = 0; i < g_num_files; i++) scan_file(g_files[i]);
+    /* headers first, then sources */
+    static const char *const groups[][4] = {
+        {".h", ".hpp", ".hh", NULL},
+        {".c", ".cpp", ".cc", ".cxx"},
+    };
+    for (size_t g = 0; g < sizeof groups / sizeof *groups; g++) {
+        g_num_files = 0;
+        for (int e = 0; e < 4 && groups[g][e]; e++)
+            collect_files(dir, groups[g][e]);
+        qsort(g_files, g_num_files, CVL_MAX_PATH, compare_paths);
+        for (int i = 0; i < g_num_files; i++) scan_file(g_files[i]);
+    }
 
     return 0;
 }
@@ -630,10 +654,9 @@ static int emit_idl(const char *output_path, const CvlConfig *cfg) {
         for (int f = 0; f < ix->num_args; f++) {
             char carg[CVL_MAX_NAME];
             snake_to_camel(ix->args[f].name, carg, CVL_MAX_NAME);
-            fprintf(
-                fp, "        { \"name\": \"%s\", \"type\": \"%s\" }%s\n", carg,
-                ix->args[f].type, (f < ix->num_args - 1) ? "," : ""
-            );
+            fprintf(fp, "        { \"name\": \"%s\", \"type\": ", carg);
+            emit_type(fp, ix->args[f].type);
+            fprintf(fp, " }%s\n", (f < ix->num_args - 1) ? "," : "");
         }
         fprintf(fp, "      ]\n");
 

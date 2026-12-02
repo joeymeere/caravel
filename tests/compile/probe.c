@@ -226,7 +226,7 @@ sysvars_and_pdas(with_args_accounts_t *ctx, Parameters *params) {
     debug_pubkey(&addr);
 
 #if !defined(NO_HEAP) && !defined(CUSTOM_HEAP)
-    uint64_t *heap = alloc(16);
+    uint64_t *heap = (uint64_t *)alloc(16); /* cast: also built as C++ */
     if (!heap) return ERROR_CUSTOM(4);
     free(heap);
     heap_reset();

@@ -80,7 +80,7 @@ _CVLT_API Ix _cvlt_ix_from_table(
 #define MAKE_IX(prefix, ...) \
     _cvlt_ix_from_table( \
         (uint8_t)_disc_##prefix, \
-        (const Pubkey *)&(_cvl_keys_##prefix){__VA_ARGS__}, \
+        (const Pubkey *)_CVLT_TMP(_cvl_keys_##prefix, __VA_ARGS__), \
         _cvl_flags_##prefix, _cvl_names_##prefix, \
         sizeof(_cvl_keys_##prefix) / sizeof(Pubkey) \
     )
@@ -88,7 +88,7 @@ _CVLT_API Ix _cvlt_ix_from_table(
 /** append the handler's args struct, built from designated initializers */
 #define IX_ARGS(ix_ptr, prefix, ...) \
     ix_data( \
-        (ix_ptr), &(_cvl_args_type_##prefix){__VA_ARGS__}, \
+        (ix_ptr), _CVLT_TMP(_cvl_args_type_##prefix, __VA_ARGS__), \
         sizeof(_cvl_args_type_##prefix) \
     )
 

@@ -15,11 +15,13 @@ _CVLT_API void shell_set_account(
     size_t len
 ) {
     SeashellKeyedAccount a = {
-        .pubkey   = key->bytes,
-        .lamports = lamports,
-        .data     = (const uint8_t *)data,
-        .data_len = len,
-        .owner    = owner->bytes,
+        .pubkey     = key->bytes,
+        .lamports   = lamports,
+        .data       = (const uint8_t *)data,
+        .data_len   = len,
+        .owner      = owner->bytes,
+        .executable = false,
+        .rent_epoch = 0,
     };
     if (seashell_set_account(shell, &a) != 0)
         FAIL("set_account failed: %s", _cvlt_seashell_error());
@@ -68,7 +70,7 @@ _CVLT_API void *_cvlt_read(
         );
     }
     void *buf = calloc(1, len ? len : 1);
-    seashell_account_data_copy(a, buf, len);
+    seashell_account_data_copy(a, (uint8_t *)buf, len);
     seashell_account_free(a);
     return _cvlt_own(buf, free, file, line);
 }
