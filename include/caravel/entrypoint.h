@@ -79,7 +79,18 @@ static inline uint64_t _deserialize_accounts(
         uint8_t dup_marker = *ptr++;
 
         if (dup_marker != 0xFF) {
-            account_buf[i] = account_buf[dup_marker];
+            /* field by field: a struct copy becomes a call to `memcpy`,
+             * which the runtime doesn't provide */
+            const AccountInfo *orig = &account_buf[dup_marker];
+            account_buf[i].key         = orig->key;
+            account_buf[i].lamports    = orig->lamports;
+            account_buf[i].data_len    = orig->data_len;
+            account_buf[i].data        = orig->data;
+            account_buf[i].owner       = orig->owner;
+            account_buf[i].rent_epoch  = orig->rent_epoch;
+            account_buf[i].is_signer   = orig->is_signer;
+            account_buf[i].is_writable = orig->is_writable;
+            account_buf[i].executable  = orig->executable;
             ptr += 7;
         } else {
             account_buf[i].is_signer   = *ptr++;
