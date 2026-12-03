@@ -78,7 +78,7 @@ CVL_SYS_V2(sol_log_,                          0x207559bd, const char *, uint64_t
 CVL_SYS_V5(sol_log_64_,                       0x5c2a3178, uint64_t, uint64_t, uint64_t, uint64_t, uint64_t)
 CVL_SYS_V1(sol_log_pubkey,                    0x7ef088ca, const Pubkey *)
 CVL_SYS_V0(sol_log_compute_units_,            0x52ba5096)
-CVL_SYS_V3(sol_log_data,                      0x7317b434, const uint8_t **, const uint64_t *, uint64_t)
+CVL_SYS_V2(sol_log_data,                      0x7317b434, const SignerSeed *, uint64_t)
 CVL_SYS_R3(void *, sol_memcpy_,               0x717cc4a3, void *, const void *, uint64_t)
 CVL_SYS_R3(void *, sol_memmove_,              0x434371f8, void *, const void *, uint64_t)
 CVL_SYS_R3(void *, sol_memset_,               0x3770fb22, void *, uint8_t, uint64_t)
@@ -139,8 +139,11 @@ extern void sol_log_compute_units_();
 
 /**
  * Print the base64 representation of some arrays.
+ *
+ * @param data Array of {addr, len} pairs (same layout as SignerSeed)
+ * @param data_len Number of pairs
  */
-extern void sol_log_data(const uint8_t *data[], const uint64_t data_len[], uint64_t count);
+extern void sol_log_data(const SignerSeed *data, uint64_t data_len);
 
 /**
  * Copies memory
