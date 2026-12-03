@@ -308,7 +308,7 @@ extern uint64_t sol_blake3(
 /**
  * Poseidon hash (ZK-friendly)
  *
- * @param parameters Hash parameters (1 = Bn254X5)
+ * @param parameters Hash parameters (0 = Bn254X5)
  * @param endianness 0 = big-endian, 1 = little-endian
  * @param vals Array of {addr, len} pairs (same layout as SignerSeed)
  * @param vals_len Number of pairs
@@ -389,7 +389,7 @@ extern uint64_t sol_curve_multiscalar_mul(
 /**
  * Alt_bn128 group operation (EVM-compatible)
  *
- * @param group_op 0 = add, 1 = multiply, 2 = pairing
+ * @param group_op 0 = add, 2 = multiply, 3 = pairing
  * @param input Serialized input
  * @param input_size Input size in bytes
  * @param result Result buffer (64 bytes for add/mul, 32 for pairing)
@@ -419,7 +419,8 @@ extern uint64_t sol_alt_bn128_compression(
 /**
  * Big integer modular exponentiation
  *
- * @param params Serialized {base_len(32), exp_len(32), mod_len(32), base, exp, mod}
+ * @param params Pointer to {base ptr, base_len, exp ptr, exp_len, mod ptr, mod_len},
+ *               each a uint64_t
  * @param result Output buffer (mod_len bytes)
  */
 extern uint64_t sol_big_mod_exp(
