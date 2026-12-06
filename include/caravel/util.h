@@ -59,7 +59,12 @@ static inline void cvl_store_u32(void *p, uint32_t v) {
         uint32_t len; \
         T data[cap]; \
     }
+#ifdef __cplusplus
+#define VEC_INIT \
+    {}
+#else
 #define VEC_INIT {.len = 0}
+#endif
 
 #define vec_cap(v) (sizeof((v)->data) / sizeof((v)->data[0]))
 

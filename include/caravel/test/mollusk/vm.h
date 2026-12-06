@@ -84,7 +84,7 @@ static bool _cvlt_find_pda_raw(
 
 /* `logs` is the MolluskResult an IxResult came from */
 static void _cvlt_print_logs(const void *logs) {
-    const MolluskResult *r = logs;
+    const MolluskResult *r = (const MolluskResult *)logs;
     size_t n               = mollusk_result_logs_count(r);
     if (!n) return;
     _cvlt_out("        logs:\n");

@@ -56,7 +56,7 @@ static bool _cvlt_find_pda_raw(
 
 /* `logs` is the LiteSvmTxOutcome a TxResult came from */
 static void _cvlt_print_logs(const void *logs) {
-    const LiteSvmTxOutcome *o = logs;
+    const LiteSvmTxOutcome *o = (const LiteSvmTxOutcome *)logs;
     size_t n                  = litesvm_tx_outcome_logs_count(o);
     if (!n) return;
     _cvlt_out("        logs:\n");

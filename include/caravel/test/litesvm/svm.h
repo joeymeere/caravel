@@ -61,7 +61,7 @@ _CVLT_API void *_cvlt_read(
         );
     }
     void *buf = calloc(1, len ? len : 1);
-    litesvm_account_data_copy(a, buf, len);
+    litesvm_account_data_copy(a, (uint8_t *)buf, len);
     litesvm_account_free(a);
     return _cvlt_own(buf, free, file, line);
 }

@@ -82,9 +82,7 @@ static int collect_sources(
                 return -1;
             }
         } else if (S_ISREG(st.st_mode)) {
-            size_t len = strlen(ent->d_name);
-            if (len > 2 && (strcmp(ent->d_name + len - 2, ".c") == 0 ||
-                            strcmp(ent->d_name + len - 2, ".s") == 0)) {
+            if (cvl_source_lang(ent->d_name) != CVL_LANG_NONE) {
                 if (n >= max) {
                     fprintf(stderr, "err: more than %d source files\n", max);
                     closedir(dp);
@@ -195,12 +193,14 @@ collect_syscalls(const char *ll_path, char out[][CVL_MAX_NAME], int max) {
     return n;
 }
 
-/* "<build_dir>/<source minus .c/.s><ext>", creating its directory */
+/* "<build_dir>/<source minus its extension><ext>", creating its directory */
 static int object_path(
     const char *build_dir, const char *source, const char *ext, char *out
 ) {
-    size_t slen = strlen(source);
-    int stem    = (int)(slen > 2 ? slen - 2 : slen);
+    const char *dot  = strrchr(source, '.');
+    const char *base = strrchr(source, '/');
+    int stem = (int)(dot && (!base || dot > base) ? (size_t)(dot - source)
+                                                  : strlen(source));
     if (cvl_fmt(out, CVL_MAX_PATH, "%s/%.*s%s", build_dir, stem, source, ext))
         return -1;
 
@@ -227,13 +227,14 @@ static int compile_platform_tools(
 ) {
     if (object_path(build_dir, source, ".o", obj_out)) return -1;
 
-    size_t slen = strlen(source);
-    int is_asm  = (slen > 2 && strcmp(source + slen - 2, ".s") == 0);
+    CvlLang lang = cvl_source_lang(source);
+    int is_asm   = lang == CVL_LANG_ASM;
 
     CvlCmd cmd;
     cvl_cmd_init(&cmd, clang);
     cvl_cmd_arg(&cmd, "--target=sbf");
     cvl_cmd_args(&cmd, arch_flags);
+    if (lang == CVL_LANG_CXX) cvl_cmd_args(&cmd, CVL_CXX_SBF_FLAGS);
     if (!is_asm) {
         cvl_cmd_arg(&cmd, "-fPIC");
         cvl_cmd_arg(&cmd, opt_level);
@@ -250,7 +251,13 @@ static int compile_platform_tools(
     cvl_cmd_arg(&cmd, "-o");
     cvl_cmd_arg(&cmd, obj_out);
 
-    printf("  [%s] %s/%s\n", is_asm ? "AS" : "CC", src_dir, source);
+    printf(
+        "  [%s] %s/%s\n",
+        is_asm                 ? "AS"
+        : lang == CVL_LANG_CXX ? "CXX"
+                               : "CC",
+        src_dir, source
+    );
     int rc = cvl_cmd_run(&cmd, NULL, NULL);
     if (rc != 0)
         fprintf(
@@ -279,6 +286,8 @@ static int compile_upstream(
     cvl_cmd_init(&cmd, clang);
     cvl_cmd_arg(&cmd, "-target");
     cvl_cmd_arg(&cmd, "bpfel");
+    if (cvl_source_lang(source) == CVL_LANG_CXX)
+        cvl_cmd_args(&cmd, CVL_CXX_SBF_FLAGS);
     cvl_cmd_arg(&cmd, opt_level);
     cvl_cmd_arg(&cmd, "-fno-builtin");
     cvl_cmd_arg(&cmd, "-ffreestanding");
@@ -330,6 +339,142 @@ static int compile_upstream(
             stderr, "\nerr: llvm-as failed for %s (exit %d)\n", ll_path, rc
         );
     return rc;
+}
+
+typedef struct {
+    char **names;
+    int len, cap;
+} NameList;
+
+static void names_add(NameList *l, const char *name) {
+    for (int i = 0; i < l->len; i++)
+        if (strcmp(l->names[i], name) == 0) return;
+    if (l->len == l->cap) {
+        l->cap   = l->cap ? l->cap * 2 : 64;
+        l->names = realloc(l->names, (size_t)l->cap * sizeof *l->names);
+    }
+    size_t n         = strlen(name) + 1;
+    l->names[l->len] = malloc(n);
+    memcpy(l->names[l->len++], name, n);
+}
+
+static int names_has(const NameList *l, const char *name) {
+    for (int i = 0; i < l->len; i++)
+        if (strcmp(l->names[i], name) == 0) return 1;
+    return 0;
+}
+
+static void names_free(NameList *l) {
+    for (int i = 0; i < l->len; i++) free(l->names[i]);
+    free(l->names);
+}
+
+static uint64_t le(const uint8_t *p, int n) {
+    uint64_t v = 0;
+    for (int i = n - 1; i >= 0; i--) v = v << 8 | p[i];
+    return v;
+}
+
+static int scan_object(const char *path, NameList *defined, NameList *undef) {
+    FILE *f = fopen(path, "rb");
+    if (!f) return -1;
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *b = size > 64 ? malloc((size_t)size) : NULL;
+    if (!b || fread(b, 1, (size_t)size, f) != (size_t)size ||
+        memcmp(
+            b,
+            "\x7f"
+            "ELF\x02\x01",
+            6
+        ) != 0) {
+        free(b);
+        fclose(f);
+        return -1;
+    }
+    fclose(f);
+
+    uint64_t shoff = le(b + 0x28, 8);
+    uint64_t shent = le(b + 0x3a, 2), shnum = le(b + 0x3c, 2);
+    int ctors = 0;
+    if (shent < 0x40 || shoff + shent * shnum > (uint64_t)size) goto out;
+
+    for (uint64_t i = 0; i < shnum; i++) {
+        const uint8_t *sh = b + shoff + i * shent;
+        uint32_t type     = (uint32_t)le(sh + 4, 4);
+        uint64_t off = le(sh + 0x18, 8), len = le(sh + 0x20, 8);
+        if (type == 14 /* SHT_INIT_ARRAY */ && len) ctors = 1;
+        if (type != 2 /* SHT_SYMTAB */ || off + len > (uint64_t)size) continue;
+
+        uint64_t link = le(sh + 0x28, 4);
+        if (link >= shnum) continue;
+        const uint8_t *str_sh = b + shoff + link * shent;
+        uint64_t str_off = le(str_sh + 0x18, 8), str_len = le(str_sh + 0x20, 8);
+        if (str_off + str_len > (uint64_t)size) continue;
+
+        for (uint64_t s = 24; s + 24 <= len; s += 24) { /* skip the null */
+            const uint8_t *sym = b + off + s;
+            uint64_t name      = le(sym, 4);
+            int bind           = sym[4] >> 4;
+            uint64_t shndx     = le(sym + 6, 2);
+            if (bind == 0 /* local */ || name >= str_len) continue;
+            const char *n = (const char *)b + str_off + name;
+            if (!memchr(n, 0, str_len - name)) continue;
+            names_add(shndx ? defined : undef, n);
+        }
+    }
+out:
+    free(b);
+    return ctors;
+}
+
+static const char *cxx_hint(const char *sym) {
+    if (strncmp(sym, "_Znw", 4) == 0 || strncmp(sym, "_Zna", 4) == 0 ||
+        strncmp(sym, "_Zdl", 4) == 0 || strncmp(sym, "_Zda", 4) == 0)
+        return "operator new/delete: there is no C++ heap on-chain; use "
+               "placement new into a buffer or caravel's alloc()";
+    if (strcmp(sym, "__cxa_pure_virtual") == 0)
+        return "a pure virtual function: give it a body, or define "
+               "extern \"C\" void __cxa_pure_virtual() { abort(); }";
+    if (strcmp(sym, "__cxa_atexit") == 0 || strcmp(sym, "__dso_handle") == 0)
+        return "a static object with a destructor: nothing runs it";
+    if (strncmp(sym, "_Z", 2) == 0)
+        return "no definition in the program; if it is written in C or "
+               "assembly, declare it extern \"C\"";
+    return "C++ runtime support, which programs don't have";
+}
+
+static int is_cxx_runtime(const char *sym) {
+    return strncmp(sym, "_Z", 2) == 0 || strncmp(sym, "__cxa_", 6) == 0 ||
+           strncmp(sym, "__gxx_", 6) == 0 || strncmp(sym, "_Unwind_", 8) == 0 ||
+           strcmp(sym, "__dso_handle") == 0;
+}
+
+static int check_objects(char objs[][CVL_MAX_PATH], int nobj) {
+    NameList defined = {0}, undef = {0};
+    int bad = 0;
+    for (int i = 0; i < nobj; i++) {
+        if (scan_object(objs[i], &defined, &undef) == 1) {
+            fprintf(
+                stderr,
+                "err: %s has global constructors (a global with a "
+                "non-constexpr initializer or constructor); nothing runs "
+                "them on-chain\n",
+                objs[i]
+            );
+            bad = 1;
+        }
+    }
+    for (int i = 0; i < undef.len; i++) {
+        const char *sym = undef.names[i];
+        if (names_has(&defined, sym) || !is_cxx_runtime(sym)) continue;
+        fprintf(stderr, "err: unresolved %s\n     %s\n", sym, cxx_hint(sym));
+        bad = 1;
+    }
+    names_free(&defined);
+    names_free(&undef);
+    return bad ? -1 : 0;
 }
 
 static int link_platform_tools(
@@ -432,6 +577,12 @@ int cmd_build(int argc, char **argv) {
         }
     }
 
+    /*
+     * -Bsymbolic binds calls between a program's own files at link time.
+     * Left to the loader they resolve by symbol name, which is capped at 64
+     * bytes (C++ mangled names run past that), and v3 has no loader-time
+     * relocations at all.
+     */
     const char *arch_flags;
     const char *cpu_name;
     const char *link_script;
@@ -442,14 +593,14 @@ int cmd_build(int argc, char **argv) {
         arch_flags  = " -mcpu=v1";
         cpu_name    = "v1";
         link_script = "bpf.ld";
-        link_extra  = "";
+        link_extra  = " -Bsymbolic";
         ver_label   = "sbfv1";
         break;
     case SBF_V2:
         arch_flags  = " -mcpu=v2";
         cpu_name    = "v2";
         link_script = "bpf.ld";
-        link_extra  = "";
+        link_extra  = " -Bsymbolic";
         ver_label   = "sbfv2";
         break;
     case SBF_V3:
@@ -464,7 +615,7 @@ int cmd_build(int argc, char **argv) {
         arch_flags  = "";
         cpu_name    = "generic";
         link_script = "bpf.ld";
-        link_extra  = "";
+        link_extra  = " -Bsymbolic";
         ver_label   = "sbfv0";
         break;
     }
@@ -580,8 +731,7 @@ int cmd_build(int argc, char **argv) {
     int nobj = 0, nexports = 0;
 
     for (int i = 0; i < nsrc; i++) {
-        size_t slen = strlen(sources[i]);
-        int is_asm  = (slen > 2 && strcmp(sources[i] + slen - 2, ".s") == 0);
+        int is_asm = cvl_source_lang(sources[i]) == CVL_LANG_ASM;
 
         int rc;
         if (toolchain == TOOLCHAIN_UPSTREAM) {
@@ -604,6 +754,12 @@ int cmd_build(int argc, char **argv) {
         }
         if (rc != 0) return 1;
         nobj++;
+    }
+
+    if (toolchain == TOOLCHAIN_PLATFORM_TOOLS &&
+        check_objects(obj_files, nobj) != 0) {
+        fprintf(stderr, "\nerr: the program can't be loaded as written\n");
+        return 1;
     }
 
     printf("\n  [LD] %s/program.so\n", cfg.build_dir);

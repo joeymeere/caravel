@@ -11,6 +11,10 @@
 #ifndef CARAVEL_H
 #define CARAVEL_H
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
 #include "caravel/version.h"
 #include "caravel/types.h"
 #include "caravel/error.h"
@@ -40,6 +44,10 @@
 
 #ifndef NO_TOKEN
 #include "caravel/token.h"
+#endif
+
+#ifdef __cplusplus
+}
 #endif
 
 #endif /* CARAVEL_H */
