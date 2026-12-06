@@ -22,14 +22,19 @@
 
 #ifndef CUSTOM_HEAP
 
-static uint64_t _heap_pos;
+/**
+ * The cursor lives in the first 8 bytes of the heap: the loader rejects
+ * programs with writable globals (.bss/.data), and the runtime zero-fills
+ * the heap, so 0 means nothing has been allocated yet
+ */
+#define _HEAP_POS (*(uint64_t *)HEAP_START)
 
 /**
  * tnit the bump allocator - this is called automatically by `ENTRYPOINT`;
  * call manually if using `LAZY_ENTRYPOINT`
  */
 static inline void heap_init(void) {
-    _heap_pos = HEAP_START;
+    /* nothing to do: `alloc` starts at the beginning when the cursor is 0 */
 }
 
 /**
@@ -43,12 +48,13 @@ static inline void *alloc(uint64_t sz) {
     sz = (sz + 7) & ~(uint64_t)7;
     if (sz == 0) sz = 8;
 
-    uint64_t pos = _heap_pos;
+    uint64_t pos = _HEAP_POS;
+    if (pos == 0) pos = HEAP_START + 8;
     uint64_t end = pos + sz;
 
     if (end > HEAP_START + HEAP_SZ) return NULL;
 
-    _heap_pos = end;
+    _HEAP_POS = end;
     sol_memset_((void *)pos, 0, sz);
     return (void *)pos;
 }
@@ -64,7 +70,7 @@ static inline void free(void *ptr) {
  * @note All pointers returned by prior alloc() calls become invalid
  */
 static inline void heap_reset(void) {
-    _heap_pos = HEAP_START;
+    _HEAP_POS = 0;
 }
 
 #endif /* CUSTOM_HEAP */
