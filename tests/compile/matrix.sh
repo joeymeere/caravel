@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 #
 # SBF compile matrix: build compile/probe.c for every combination of SBPF
-# version, C standard, entrypoint style and compile option with -Werror.
+# version, C or C++ standard, entrypoint style and compile option with
+# -Werror. C++ builds use the flags `caravel build` gives .cpp sources.
 #
 # Uses SOLANA_CLANG if set, otherwise the newest platform-tools in
 # ~/.cache/solana (same lookup as `caravel build`).
@@ -24,7 +25,7 @@ if [ -z "$clang" ] || [ ! -x "$clang" ]; then
 fi
 
 cpus=("generic" "v3")
-stds=("c99" "c11" "c17" "gnu11")
+stds=("c99" "c11" "c17" "gnu11" "c++20" "gnu++20")
 entries=("" "-DPROBE_LEGACY")
 opts=(
     ""
@@ -42,6 +43,11 @@ for cpu in "${cpus[@]}"; do
     [ "$cpu" = "v3" ] && extra="-DCVL_STATIC_SYSCALLS"
     for std in "${stds[@]}"; do
         for entry in "${entries[@]}"; do
+            # compound literals (SEED_STR, ...) are a C99 extension in C++
+            lang=""
+            case "$std" in
+            *++*) lang="-x c++ -fno-exceptions -fno-rtti -fno-threadsafe-statics -Wno-c99-extensions" ;;
+            esac
             for opt in "${opts[@]}"; do
                 total=$((total + 1))
                 # shellcheck disable=SC2086
@@ -50,7 +56,7 @@ for cpu in "${cpus[@]}"; do
                         -Wno-gnu-statement-expression \
                         -Wno-gnu-zero-variadic-macro-arguments \
                         -Wno-gnu-empty-struct -Wno-language-extension-token \
-                        -I"$inc" $extra $entry $opt \
+                        -I"$inc" $lang $extra $entry $opt \
                         -c "$here/probe.c" -o "$out/probe.o" 2>&1)"; then
                     failed=$((failed + 1))
                     echo "FAIL [-mcpu=$cpu -std=$std $entry $opt]"

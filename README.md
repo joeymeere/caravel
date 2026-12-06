@@ -301,10 +301,11 @@ debug_pubkey(key);
 
 ## Testing
 
-`caravel test` builds the program, then compiles each `tests/<name>.c` with
-the host compiler and runs it on [LiteSVM](https://github.com/LiteSVM/litesvm)
-through [litesvm-cxx](https://github.com/joeymeere/litesvm-cxx), which it
-downloads on first use. Tests build instructions from the program's own
+`caravel test` builds the program, then compiles each `tests/<name>.c` (or
+`.cpp`, see [C++](#c)) with the host compiler and runs it on
+[LiteSVM](https://github.com/LiteSVM/litesvm) through
+[litesvm-cxx](https://github.com/joeymeere/litesvm-cxx), which it downloads
+on first use. Tests build instructions from the program's own
 `IX()` declarations (keep them in a header such as `src/instructions.h`):
 
 ```c
@@ -406,8 +407,8 @@ TypeScript tests (litesvm + `@solana/kit`) remain available:
 | Command | Description |
 |---------|-------------|
 | `caravel init <name>` | Scaffold a new project with entrypoint, state, tests, and config (`--backend=mollusk` or `--backend=seashell` for those test backends, `--tests=ts` for TypeScript tests) |
-| `caravel build` | Compile C sources to SBF and link into `build/program.so` |
-| `caravel test [filter]` | Build, then run the C tests in `tests/` (or TypeScript tests via `npm test`) |
+| `caravel build` | Compile C and C++ sources to SBF and link into `build/program.so` |
+| `caravel test [filter]` | Build, then run the C and C++ tests in `tests/` (or TypeScript tests via `npm test`) |
 | `caravel deploy` | Deploy `build/program.so` via `solana program deploy` |
 | `caravel clean` | Remove the `build/` directory |
 | `caravel idl` | Generate Anchor-compatible `build/idl.json` from macro definitions |

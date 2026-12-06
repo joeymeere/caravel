@@ -74,7 +74,7 @@ static bool _cvlt_find_pda_raw(
 
 /* `logs` is the SeashellResult an IxResult came from */
 static void _cvlt_print_logs(const void *logs) {
-    const SeashellResult *r = logs;
+    const SeashellResult *r = (const SeashellResult *)logs;
     size_t n                = seashell_result_logs_count(r);
     if (!n) return;
     _cvlt_out("        logs:\n");

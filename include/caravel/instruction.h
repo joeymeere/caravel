@@ -64,10 +64,11 @@ static inline bool _cvl_args_fit(const Parameters *params, uint64_t size) {
 
 /*
  * internal - zero-copy view of the args (after the discriminator) and their
- * size, so HANDLER works whatever the args struct is called
+ * size, so HANDLER works whatever the args struct is called. The size is
+ * passed in: the empty args struct of a no-args IX is 1 byte in C++.
  */
-#define _IX_ARGS_FN(prefix, args_type) \
-    enum { _args_size_##prefix = sizeof(args_type) }; \
+#define _IX_ARGS_FN(prefix, args_type, size) \
+    enum { _args_size_##prefix = (size) }; \
     static inline __attribute__((unused)) args_type *_cvl_args_##prefix( \
         Parameters *params \
     ) { \
@@ -105,7 +106,7 @@ static inline bool _cvl_args_fit(const Parameters *params, uint64_t size) {
         (void)_o; \
         return SUCCESS; \
     } \
-    _IX_ARGS_FN(prefix, prefix##_args_t) \
+    _IX_ARGS_FN(prefix, prefix##_args_t, 0) \
     _IX_TEST_META(prefix, accounts_table, prefix##_args_t) \
     enum { _disc_##prefix = (disc) };
 
@@ -121,7 +122,7 @@ static inline bool _cvl_args_fit(const Parameters *params, uint64_t size) {
         sol_memcpy_(out, IX_DATA(params), sizeof(*out)); \
         return SUCCESS; \
     } \
-    _IX_ARGS_FN(prefix, args_type) \
+    _IX_ARGS_FN(prefix, args_type, sizeof(args_type)) \
     _IX_TEST_META(prefix, accounts_table, args_type) \
     enum { _disc_##prefix = (disc) };
 

@@ -27,8 +27,10 @@ _cvlt_register(const char *name, void (*fn)(_CVLT_VM *), int line) {
         fprintf(stderr, "too many tests (max %d)\n", CVL_TEST_MAX_TESTS);
         exit(1);
     }
-    _cvlt_registry.tests[_cvlt_registry.count++] =
-        (_CvlTestCase){name, fn, line};
+    _CvlTestCase *t = &_cvlt_registry.tests[_cvlt_registry.count++];
+    t->name         = name;
+    t->fn           = fn;
+    t->line         = line;
 }
 
 /** a test - the backend's handle (`svm` on LiteSVM, `ctx` on Mollusk, etc) is in scope. 

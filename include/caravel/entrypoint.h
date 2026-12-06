@@ -185,6 +185,12 @@ static inline uint64_t _deserialize_full(
 #define _CVL_SWALLOW_SEMICOLON \
     extern int _cvl_swallow_semicolon __attribute__((unused))
 
+#ifdef __cplusplus
+#define _CVL_EXTERN_C extern "C"
+#else
+#define _CVL_EXTERN_C
+#endif
+
 #if !defined(NO_HEAP) && !defined(CUSTOM_HEAP)
 #define _HEAP_INIT() heap_init()
 #else
@@ -196,7 +202,9 @@ static inline uint64_t _deserialize_full(
  * SIMD-0321 is not active, then use LEGACY_ENTRYPOINT instead
  */
 #define ENTRYPOINT(...) \
-    uint64_t entrypoint(const uint8_t *input, const uint8_t *ix_data) { \
+    _CVL_EXTERN_C uint64_t entrypoint( \
+        const uint8_t *input, const uint8_t *ix_data \
+    ) { \
         _HEAP_INIT(); \
         uint64_t _ix_len = *(uint64_t *)(ix_data - 8); \
         if (_ix_len == 0) return ERROR_INVALID_INSTRUCTION_DATA; \
@@ -217,7 +225,7 @@ static inline uint64_t _deserialize_full(
     }
 
 #define LEGACY_ENTRYPOINT(handler) \
-    uint64_t entrypoint(const uint8_t *input) { \
+    _CVL_EXTERN_C uint64_t entrypoint(const uint8_t *input) { \
         _HEAP_INIT(); \
         AccountInfo _accounts[MAX_ACCOUNTS]; \
         Parameters _params; \
@@ -236,7 +244,7 @@ static inline uint64_t _deserialize_full(
  *   RAW_ENTRYPOINT(process);
  */
 #define RAW_ENTRYPOINT(handler) \
-    uint64_t entrypoint(const uint8_t *input) { \
+    _CVL_EXTERN_C uint64_t entrypoint(const uint8_t *input) { \
         return handler(input); \
     } \
     _CVL_SWALLOW_SEMICOLON

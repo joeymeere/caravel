@@ -10,6 +10,37 @@
 
 #define _CVLT_API static __attribute__((unused))
 
+/*
+ * internal - values built inline, valid for the enclosing full expression.
+ * C uses compound literals; C++ has no `&(type){...}` and no array
+ * temporaries (g++ rejects them), so it goes through templates.
+ *   _CVLT_TMP(type, ...)    pointer to a `type` from designated initializers
+ *   _CVLT_ARRAY(type, ...)  pointer to a `type[]` holding the arguments
+ *   _CVLT_COUNT(type, ...)  number of arguments, unevaluated
+ */
+#ifdef __cplusplus
+extern "C++" {
+template <class T> static inline const T *_cvlt_tmp(const T &v) {
+    return &v;
+}
+template <class T, size_t N> struct _cvlt_arr {
+    T v[N];
+};
+template <class T, class... A>
+static inline _cvlt_arr<T, sizeof...(A)> _cvlt_arr_of(const A &...a) {
+    return {{T(a)...}};
+}
+}
+#define _CVLT_TMP(type, ...)   _cvlt_tmp(type{__VA_ARGS__})
+#define _CVLT_ARRAY(type, ...) (_cvlt_arr_of<type>(__VA_ARGS__).v)
+#define _CVLT_COUNT(type, ...) \
+    (sizeof(_cvlt_arr_of<type>(__VA_ARGS__).v) / sizeof(type))
+#else
+#define _CVLT_TMP(type, ...)   (&(type){__VA_ARGS__})
+#define _CVLT_ARRAY(type, ...) ((type[]){__VA_ARGS__})
+#define _CVLT_COUNT(type, ...) (sizeof((type[]){__VA_ARGS__}) / sizeof(type))
+#endif
+
 /** lamports in sol */
 #define SOL(n) ((uint64_t)(n) * 1000000000ULL)
 
@@ -44,7 +75,7 @@ static void _cvlt_print_logs(const void *logs);
 
 static Pubkey PROGRAM_ID;
 
-#define FAIL(...)   _cvlt_fail(__FILE__, __LINE__, __VA_ARGS__)
+#define FAIL(...) _cvlt_fail(__FILE__, __LINE__, __VA_ARGS__)
 
 __attribute__((format(printf, 1, 0))) _CVLT_API void
 _cvlt_vout(const char *fmt, va_list ap) {
@@ -177,9 +208,8 @@ _CVLT_API Keypair keypair(uint8_t n) {
  */
 #define FIND_PDA(program_id, bump_out, ...) \
     _cvlt_find_pda( \
-        (program_id), (bump_out), (const SignerSeed[]){__VA_ARGS__}, \
-        sizeof((const SignerSeed[]){__VA_ARGS__}) / sizeof(SignerSeed), \
-        __FILE__, __LINE__ \
+        (program_id), (bump_out), _CVLT_ARRAY(SignerSeed, __VA_ARGS__), \
+        _CVLT_COUNT(SignerSeed, __VA_ARGS__), __FILE__, __LINE__ \
     )
 
 _CVLT_API Pubkey _cvlt_find_pda(

@@ -17,7 +17,7 @@ typedef struct {
 enum { _CVLT_SINGLE, _CVLT_CHAIN, _CVLT_TX };
 
 _CVLT_API void _cvlt_free_result(void *r) {
-    mollusk_result_free(r);
+    mollusk_result_free((MolluskResult *)r);
 }
 
 _CVLT_API IxResult _cvlt_process(

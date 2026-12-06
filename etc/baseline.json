@@ -12,7 +12,7 @@
         "swap A->B": 3158,
         "swap B->A": 3160
       },
-      "size": 13960
+      "size": 13800
     },
     "amm/v3": {
       "cu": {
@@ -54,6 +54,22 @@
         "seashell initialize": 1460
       },
       "size": 4104
+    },
+    "merkle/v0": {
+      "cu": {
+        "append": 943,
+        "initialize": 2264,
+        "verify": 619
+      },
+      "size": 8960
+    },
+    "merkle/v3": {
+      "cu": {
+        "append": 942,
+        "initialize": 2265,
+        "verify": 619
+      },
+      "size": 7544
     },
     "token-vault/v0": {
       "cu": {

@@ -25,11 +25,11 @@ DESTDIR        ?=
 DATADIR        := $(PREFIX)/share/caravel
 SBF_VER        ?= v0
 PLATFORM_TOOLS ?= v1.57
-EXAMPLES       := counter vault token-vault amm
+EXAMPLES       := counter vault token-vault amm merkle
 
 CLANG_FORMAT         ?= clang-format
 CLANG_FORMAT_VERSION := 22.1.8
-FORMAT_SRCS = $(shell git ls-files -co --exclude-standard '*.c' '*.h' \
+FORMAT_SRCS = $(shell git ls-files -co --exclude-standard '*.c' '*.h' '*.cpp' '*.hpp' \
                   | grep -v node_modules | while read f; do \
                       [ -f "$$f" ] && echo "$$f"; done)
 

@@ -15,7 +15,7 @@ typedef struct {
 } IxResult;
 
 _CVLT_API void _cvlt_free_result(void *r) {
-    seashell_result_free(r);
+    seashell_result_free((SeashellResult *)r);
 }
 
 _CVLT_API IxResult
