@@ -44,12 +44,15 @@ static inline void heap_init(void) {
  * @return The pointer to the allocated memory, or NULL if the heap is exhausted
  */
 static inline void *alloc(uint64_t sz) {
+    uint64_t pos = _HEAP_POS;
+    if (pos == 0) pos = HEAP_START + 8;
+    /* checked before rounding up so a huge sz can't wrap around */
+    if (sz > HEAP_START + HEAP_SZ - pos) return NULL;
+
     /* Align up to 8 bytes */
     sz = (sz + 7) & ~(uint64_t)7;
     if (sz == 0) sz = 8;
 
-    uint64_t pos = _HEAP_POS;
-    if (pos == 0) pos = HEAP_START + 8;
     uint64_t end = pos + sz;
 
     if (end > HEAP_START + HEAP_SZ) return NULL;
